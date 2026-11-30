@@ -6,6 +6,8 @@ Helpers for Go's [`math/rand/v2`](https://pkg.go.dev/math/rand/v2) package.
 
 ## Installation
 
+Requires Go 1.26 or later.
+
 ```sh
 go get github.com/solsw/mathrandhelper
 ```
@@ -22,17 +24,14 @@ import "github.com/solsw/mathrandhelper"
 func NewCryptoRand() *rand.Rand
 ```
 
-Returns a [`*math/rand/v2.Rand`](https://pkg.go.dev/math/rand/v2#Rand) whose
-underlying [`Source`](https://pkg.go.dev/math/rand/v2#Source) is backed by
-[`crypto/rand`](https://pkg.go.dev/crypto/rand). This gives you the convenient
-`*rand.Rand` API (`IntN`, `Float64`, `Shuffle`, `Perm`, …) drawing from a
-cryptographically secure source instead of a seeded pseudo-random one.
+Returns a [`*rand.Rand`](https://pkg.go.dev/math/rand/v2#Rand) backed by
+[`crypto/rand.Reader`](https://pkg.go.dev/crypto/rand#Reader). Reuse the
+generator for successive draws. Each `Uint64` call decodes eight buffered bytes
+in big-endian order and reuses the same scratch space, avoiding a heap
+allocation per draw. If the reader returns an error before supplying all eight
+bytes, the source panics.
 
-Each call to the source reads 8 bytes from `crypto/rand.Reader` and interprets
-them as a uniformly distributed `uint64`. The reader is buffered, so many small
-draws do not each incur a separate system call. If the underlying reader ever
-fails (which `crypto/rand.Reader` is documented not to do on supported
-platforms), the source panics rather than silently returning a non-random value.
+Use a separate generator per goroutine or synchronize access to a shared one.
 
 ```go
 r := mathrandhelper.NewCryptoRand()
@@ -48,8 +47,9 @@ r.Shuffle(len(s), func(i, j int) { s[i], s[j] = s[j], s[i] })
 func RandomBuf(buf []byte)
 ```
 
-Fills `buf` with random bytes drawn from the top-level `math/rand/v2` generator.
-A nil or empty slice is a no-op.
+Fills exactly `len(buf)` bytes in place using the top-level `math/rand/v2`
+generator. Any slice length is valid, including lengths that end partway
+through an eight-byte draw. A nil or empty slice consumes no random values.
 
 > Note: `RandomBuf` uses the package-level `math/rand/v2` generator, which is
 > **not** cryptographically secure. For secret keys, tokens, nonces, and similar
@@ -61,6 +61,13 @@ buf := make([]byte, 18)
 mathrandhelper.RandomBuf(buf)
 fmt.Printf("%#v\n", buf)
 ```
+
+## Tests
+
+Run `go test ./...` from the module root. The tests use known byte sequences
+to check decoding across short reads and verify that truncated input causes a
+panic. They also check allocations on buffered draws and use guard bytes to
+check slice boundaries when filling buffers.
 
 ## License
 

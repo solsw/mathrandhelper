@@ -7,18 +7,17 @@ import (
 
 // RandomBuf fills 'buf' with random bytes.
 func RandomBuf(buf []byte) {
-	if len(buf) == 0 {
-		return
+	fillRandomBuf(buf, rand.Uint64)
+}
+
+func fillRandomBuf(buf []byte, nextUint64 func() uint64) {
+	for len(buf) >= 8 {
+		binary.NativeEndian.PutUint64(buf, nextUint64())
+		buf = buf[8:]
 	}
-	bbu64 := make([]byte, 8)
-	for i := range len(buf) / 8 {
-		binary.NativeEndian.PutUint64(bbu64, rand.Uint64())
-		copy(buf[i*8:], bbu64)
+	if len(buf) > 0 {
+		var tail [8]byte
+		binary.NativeEndian.PutUint64(tail[:], nextUint64())
+		copy(buf, tail[:])
 	}
-	remainder := len(buf) % 8
-	if remainder == 0 {
-		return
-	}
-	binary.NativeEndian.PutUint64(bbu64, rand.Uint64())
-	copy(buf[len(buf)/8*8:], bbu64[0:remainder])
 }
